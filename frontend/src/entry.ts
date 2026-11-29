@@ -1,7 +1,11 @@
-export type EntryView = "splash" | "login" | "app";
+export type EntryView = "splash" | "login" | "app" | "blocked" | "not-found";
 
 export function entryViewForLocation(pathname: string): EntryView {
-  return pathname.replace(/\/+$/, "") === "/login" ? "login" : "splash";
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/login") return "login";
+  if (path === "/") return "splash";
+  if (path === "/admin" || path.startsWith("/admin/")) return "blocked";
+  return "not-found";
 }
 
 export function showLogin() {

@@ -55,6 +55,36 @@ def test_register_login_logout():
     assert bad.status_code == 401
 
 
+def test_auth_errors_have_stable_codes_and_friendly_messages():
+    payload = {
+        "email": f"duplicate-{__import__('uuid').uuid4().hex[:8]}@example.com",
+        "password": "correct-horse-9", "name": "A", "company": "B",
+        "accept_terms": True, "accept_privacy": True, "accept_data": True,
+    }
+    assert TestClient(app).post("/api/auth/register", json=payload).status_code == 200
+
+    duplicate = TestClient(app).post("/api/auth/register", json=payload)
+    assert duplicate.status_code == 409
+    detail = duplicate.json()["detail"]
+    assert detail["code"] == "email_already_registered"
+    assert "already" in detail["message"].lower()
+
+    invalid = TestClient(app).post("/api/auth/register", json={**payload, "email": "sdfsd@sdfsd"})
+    assert invalid.status_code == 422
+    invalid_detail = invalid.json()["detail"]
+    assert set(invalid_detail) == {"code", "message", "field"}
+    assert invalid_detail["code"] == "validation_error"
+    assert invalid_detail["field"] == "email"
+    assert "valid email" in invalid_detail["message"].lower()
+    assert "pattern" not in invalid.text and "ctx" not in invalid.text
+
+    wrong = TestClient(app).post("/api/auth/login", json={"email": payload["email"], "password": "wrong-pass"})
+    assert wrong.status_code == 401
+    wrong_detail = wrong.json()["detail"]
+    assert wrong_detail["code"] == "invalid_credentials"
+    assert "incorrect" in wrong_detail["message"].lower()
+
+
 def test_register_requires_notices():
     anon = TestClient(app)
     r = anon.post("/api/auth/register", json={

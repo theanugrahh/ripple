@@ -15,6 +15,7 @@ from dataclasses import asdict
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, inspect, select, text
@@ -55,6 +56,35 @@ app = FastAPI(
     version="0.1.0",
     lifespan=_lifespan,
 )
+
+
+def _friendly_validation_message(field: str) -> str:
+    if field == "email":
+        return "Enter a valid email address, like name@example.com."
+    if field == "password":
+        return "Check your password and try again."
+    if field in {"accept_terms", "accept_privacy", "accept_data"}:
+        return "Please accept all required notices."
+    return "Please check your details and try again."
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    location = first.get("loc") or ("body", "request")
+    field = str(location[-1])
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": {
+                "code": "validation_error",
+                "message": _friendly_validation_message(field),
+                "field": field,
+            }
+        },
+    )
+
 
 _RATE_LIMIT = int(os.environ.get("RIPPLE_RATE_LIMIT", "120"))
 _RATE_WINDOW = 60.0
@@ -247,12 +277,18 @@ def _session():
 @app.post("/api/auth/register")
 def auth_register(req: RegisterRequest, response: Response) -> dict:
     if not (req.accept_terms and req.accept_privacy and req.accept_data):
-        raise HTTPException(status_code=400, detail="must accept terms, privacy, and data notice")
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "consent_required", "message": "Please accept the terms, privacy notice, and data notice."},
+        )
     from app.auth import create_user, public_user, start_session
     email = req.email.lower().strip()
     with _session() as s:
         if s.scalar(select(dbm.UserRow).where(dbm.UserRow.email == email)):
-            raise HTTPException(status_code=409, detail="could not create account")
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "email_already_registered", "message": "You already have an account with this email. Log in instead."},
+            )
         u = create_user(s, email, req.password, req.name, req.company, "user")
         start_session(s, response, u)
         return public_user(u)
@@ -266,7 +302,10 @@ def auth_login(req: LoginRequest, response: Response) -> dict:
         u = s.scalar(select(dbm.UserRow).where(dbm.UserRow.email == email))
         ok = u is not None and secrets.compare_digest(u.password_hash, hash_password(req.password, u.salt if u else "0" * 32))
         if not ok:
-            raise HTTPException(status_code=401, detail="invalid email or password")
+            raise HTTPException(
+                status_code=401,
+                detail={"code": "invalid_credentials", "message": "That email or password is incorrect."},
+            )
         start_session(s, response, u)
         return public_user(u)
 

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { auth } from "./api";
+import { errorMessage } from "./apiError";
+import { validateAuthForm } from "./authValidation";
 import { Legal } from "./Legal";
 
 export function Auth({ onDone }: { onDone: (u: import("./api").User) => void }) {
@@ -15,18 +17,31 @@ export function Auth({ onDone }: { onDone: (u: import("./api").User) => void }) 
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
+    e.preventDefault();
+    setErr("");
+    const normalizedEmail = email.trim();
+    const problem = validateAuthForm(mode, {
+      email: normalizedEmail, password,
+      accept_terms: accept.terms,
+      accept_privacy: accept.privacy,
+      accept_data: accept.data,
+    });
+    if (problem) {
+      setErr(problem);
+      return;
+    }
+    setBusy(true);
     try {
       const u = mode === "login"
-        ? await auth.login({ email, password })
-        : await auth.register({ email, password, name, company, accept_terms: accept.terms, accept_privacy: accept.privacy, accept_data: accept.data });
+        ? await auth.login({ email: normalizedEmail, password })
+        : await auth.register({ email: normalizedEmail, password, name, company, accept_terms: accept.terms, accept_privacy: accept.privacy, accept_data: accept.data });
       onDone(u);
-    } catch (e) { setErr(String(e)); } finally { setBusy(false); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   }
 
   async function testProfile() {
     setErr(""); setBusy(true);
-    try { onDone(await auth.testProfile()); } catch (e) { setErr(String(e)); } finally { setBusy(false); }
+    try { onDone(await auth.testProfile()); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   }
 
   if (legal) return <Legal kind={legal} onClose={() => setLegal(null)} />;
@@ -39,11 +54,11 @@ export function Auth({ onDone }: { onDone: (u: import("./api").User) => void }) 
           <p className="muted" style={{ marginTop: "var(--s2)", fontSize: 13 }}>Sign in or create an account to use the supply chain simulator.</p>
 
           <div className="seg" style={{ margin: "var(--s4) 0", width: "100%" }}>
-            <button type="button" className="btn" style={{ flex: 1, background: mode === "login" ? "var(--accent)" : "transparent", color: mode === "login" ? "#fff" : "var(--text-muted)" }} onClick={() => setMode("login")}>Log in</button>
-            <button type="button" className="btn" style={{ flex: 1, background: mode === "register" ? "var(--accent)" : "transparent", color: mode === "register" ? "#fff" : "var(--text-muted)" }} onClick={() => setMode("register")}>Create account</button>
+            <button type="button" className="btn" style={{ flex: 1, background: mode === "login" ? "var(--accent)" : "transparent", color: mode === "login" ? "#fff" : "var(--text-muted)" }} onClick={() => { setMode("login"); setErr(""); }}>Log in</button>
+            <button type="button" className="btn" style={{ flex: 1, background: mode === "register" ? "var(--accent)" : "transparent", color: mode === "register" ? "#fff" : "var(--text-muted)" }} onClick={() => { setMode("register"); setErr(""); }}>Create account</button>
           </div>
 
-          <form onSubmit={submit} className="stack">
+          <form onSubmit={submit} className="stack" noValidate>
             {mode === "register" && <>
               <label className="field"><span>Name</span><input className="input" value={name} onChange={e => setName(e.target.value)} /></label>
               <label className="field"><span>Company</span><input className="input" value={company} onChange={e => setCompany(e.target.value)} /></label>

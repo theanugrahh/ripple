@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/
 import { api, auth, type CriticalItem, type DisruptionType, type Network, type RecoveryPlan, type RecoverAll, type RNode, type SimulationRun, type User } from "./api";
 import { Auth } from "./Auth";
 import { Profile } from "./Profile";
+import { RouteNotice } from "./RouteNotice";
 import { Splash } from "./Splash";
 import Overview from "./sections/OverviewSection";
 import { toFlow } from "./networkFlow";
@@ -155,6 +156,16 @@ export default function App() {
     if (isCurrent()) { setRecoveryAll(result); goToSection("Recovery"); }
   }), [disruption, goToSection, runTask]);
 
+  if (entry === "blocked" || entry === "not-found") return (
+    <MotionConfig reducedMotion="user">
+      <RouteNotice
+        kind={entry}
+        pathname={window.location.pathname}
+        onHome={() => { setEntry("splash"); showApp(); }}
+        onLogin={() => { setEntry("login"); showLogin(); }}
+      />
+    </MotionConfig>
+  );
   if (entry === "splash") return <MotionConfig reducedMotion="user"><Splash onWoken={onWoken} /></MotionConfig>;
   if (entry === "login" || !me) return <MotionConfig reducedMotion="user"><><Auth onDone={onAuthenticated} />{err && <div className="error-banner" role="alert">{err}</div>}</></MotionConfig>;
   const onLogout = async () => {

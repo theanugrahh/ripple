@@ -1,3 +1,5 @@
+import { apiErrorFromResponse } from "./apiError";
+
 export type NodeType = "supplier" | "plant" | "warehouse" | "demand";
 export interface RNode {
   id: string; name: string; type: NodeType; capacity: number; inventory: number;
@@ -42,11 +44,7 @@ export const auth = {
     request("/auth/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(j<User>),
 };
 async function j<T>(r: Response): Promise<T> {
-  if (!r.ok) {
-    let detail = "";
-    try { detail = await r.text(); } catch { detail = ""; }
-    throw new Error(`${r.status} ${detail}`);
-  }
+  if (!r.ok) throw await apiErrorFromResponse(r);
   return r.json() as Promise<T>;
 }
 

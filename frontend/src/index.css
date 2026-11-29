@@ -63,6 +63,11 @@ button { cursor: pointer; border: none; background: none; }
 .progress-bar { position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--accent); animation: progress-slide 1s ease-in-out infinite; }
 @keyframes progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
 .error-banner { padding: 8px 20px; color: #ef4444; font-size: 12px; border-bottom: 1px solid var(--border); }
+.route-notice { display: grid; place-items: center; }
+.route-notice-card { max-width: 420px; display: grid; gap: var(--s3); justify-items: center; text-align: center; }
+.route-notice-message { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.route-notice-path { color: var(--text); font-family: var(--font-mono); font-size: 12px; }
+.route-notice-actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; }
 .splash {
   min-height: 100dvh;
   display: grid;

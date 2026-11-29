@@ -5,12 +5,20 @@ os.environ.setdefault("RIPPLE_ENV", "development")
 os.environ.setdefault("RIPPLE_ALLOWED_ORIGINS", "https://app.example.com")
 
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.requests import Request  # noqa: E402
 
 from app.main import app  # noqa: E402
 import app.main as main  # noqa: E402
 
 client = TestClient(app)
 assert client.post("/api/auth/test-profile").status_code == 200
+
+
+def test_auth_responses_do_not_expose_session_token():
+    r = client.post("/api/auth/test-profile")
+
+    assert r.status_code == 200
+    assert "token" not in r.json()
 
 
 def test_health_endpoint_is_public():
@@ -324,6 +332,22 @@ def test_cross_site_session_cookie_is_same_site_none_and_secure(monkeypatch):
     assert "secure" in cookie
 
 
+def test_hosted_session_cookie_is_same_site_lax(monkeypatch):
+    monkeypatch.setenv("RIPPLE_ENV", "production")
+    monkeypatch.setenv("RIPPLE_ALLOWED_ORIGINS", "https://goripple.pages.dev")
+    monkeypatch.setenv("RIPPLE_COOKIE_SAMESITE", "lax")
+    monkeypatch.delenv("RIPPLE_SECURE_COOKIE", raising=False)
+    hosted = TestClient(app)
+    email = f"hosted-{__import__('uuid').uuid4().hex[:8]}@example.com"
+    registered = hosted.post("/api/auth/register", headers={"Origin": "https://goripple.pages.dev"}, json={
+        "email": email, "password": "correct-horse-9", "name": "A", "company": "B",
+        "accept_terms": True, "accept_privacy": True, "accept_data": True,
+    })
+    cookie = registered.headers["set-cookie"].lower()
+    assert "samesite=lax" in cookie
+    assert "secure" in cookie
+
+
 def test_wildcard_origin_is_never_allowed(monkeypatch):
     monkeypatch.setenv("RIPPLE_ENV", "production")
     monkeypatch.setenv("RIPPLE_ALLOWED_ORIGINS", "*")
@@ -334,3 +358,52 @@ def test_cross_site_cookie_requires_origin_on_unsafe_requests(monkeypatch):
     monkeypatch.setenv("RIPPLE_COOKIE_SAMESITE", "none")
     r = TestClient(app).post("/api/auth/login", json={"email": "nobody@example.com", "password": "x"})
     assert r.status_code == 403
+
+
+def _rate_request(headers):
+    return Request({
+        "type": "http",
+        "method": "GET",
+        "path": "/api/health",
+        "query_string": b"",
+        "scheme": "http",
+        "server": ("testserver", 80),
+        "client": ("127.0.0.1", 1234),
+        "headers": [(key.lower().encode("ascii"), value.encode("latin-1")) for key, value in headers.items()],
+    })
+
+
+def test_rate_key_uses_trusted_cloudflare_visitor_ip(monkeypatch):
+    monkeypatch.setenv("RIPPLE_PROXY_TOKEN", "proxy-secret")
+    request = _rate_request({
+        "x-ripple-visitor-ip": "203.0.113.9",
+        "x-ripple-proxy-token": "proxy-secret",
+    })
+    assert main._rate_key(request) == "ip:203.0.113.9"
+
+
+def test_rate_key_ignores_spoofed_visitor_ip(monkeypatch):
+    monkeypatch.setenv("RIPPLE_PROXY_TOKEN", "proxy-secret")
+    request = _rate_request({
+        "x-ripple-visitor-ip": "203.0.113.9",
+        "x-ripple-proxy-token": "wrong-secret",
+    })
+    assert main._rate_key(request) == "ip:127.0.0.1"
+
+
+def test_rate_key_ignores_non_ascii_proxy_token(monkeypatch):
+    monkeypatch.setenv("RIPPLE_PROXY_TOKEN", "proxy-secret")
+    request = _rate_request({
+        "x-ripple-visitor-ip": "203.0.113.9",
+        "x-ripple-proxy-token": "ÿ",
+    })
+    assert main._rate_key(request) == "ip:127.0.0.1"
+
+
+def test_rate_key_ignores_non_ascii_configured_token(monkeypatch):
+    monkeypatch.setenv("RIPPLE_PROXY_TOKEN", "ÿ")
+    request = _rate_request({
+        "x-ripple-visitor-ip": "203.0.113.9",
+        "x-ripple-proxy-token": "proxy-secret",
+    })
+    assert main._rate_key(request) == "ip:127.0.0.1"

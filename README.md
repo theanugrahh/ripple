@@ -96,41 +96,57 @@ keep-alive check carries no user data.
    - Build command: `pip install -r requirements.txt`
    - Start command:
      ```bash
-     : "${PROXY_CIDRS:?set to your platform proxy CIDRs; never use '*'}"
-     uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers --forwarded-allow-ips="$PROXY_CIDRS"
+     uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="$PROXY_CIDRS"
      ```
-     If your host does not publish trusted proxy CIDRs, omit both proxy flags.
+     Set `PROXY_CIDRS` to your host's trusted proxy CIDRs; never `*`. If your
+     host does not publish trusted proxy CIDRs, omit both proxy flags.
    - Environment variables:
      ```bash
-     RIPPLE_ENV=production
-     RIPPLE_DB='postgresql+psycopg://user:password@host:5432/ripple?sslmode=require'
-     RIPPLE_ALLOWED_ORIGINS='https://goripple.pages.dev'
-     RIPPLE_COOKIE_SAMESITE=none
-     RIPPLE_SECURE_COOKIE=1
-     RIPPLE_ALLOW_TEST_PROFILE=1
-     ```
+      RIPPLE_ENV=production
+      RIPPLE_DB='postgresql+psycopg://user:password@host:5432/ripple?sslmode=require'
+      RIPPLE_ALLOWED_ORIGINS='https://goripple.pages.dev'
+      RIPPLE_COOKIE_SAMESITE=lax
+      RIPPLE_SECURE_COOKIE=1
+      RIPPLE_PROXY_TOKEN='same-value-as-cloudflare-pages'
+      ```
 
-Auth uses one HTTP-only session cookie (Secure and SameSite=None in the hosted
-cross-site setup, 14-day expiry; logout deletes the current session). Account
-and simulation history are retained until deletion is requested; there is no
-self-service delete endpoint.
+
+Auth uses one HTTP-only session cookie (Secure, HttpOnly, SameSite=Lax in the
+hosted setup, 14-day expiry; logout deletes the current session). The browser
+calls `/api/*` on the Pages origin and a Pages Function forwards those requests
+to the API, so the session cookie stays first-party. Account and simulation
+history are retained until deletion is requested; there is no self-service
+delete endpoint.
 
 3. Create a Cloudflare Pages project:
+   - Root directory: repository root
    - Build command: `npm --prefix frontend run build`
    - Output directory: `frontend/dist`
-   - Build environment variable: `VITE_API_URL=https://ripple-api-y4so.onrender.com`
+   - Pages environment variables:
+     ```bash
+     API_ORIGIN=https://ripple-api-y4so.onrender.com
+     RIPPLE_PROXY_TOKEN='same-value-as-render'
+     ```
+   - The checked-in Pages Function at `functions/api/[[path]].js`
+     proxies `/api/*` to `API_ORIGIN`. It forwards only `cookie`, `content-type`,
+     `accept`, and `origin`, plus the platform-asserted Cloudflare visitor IP
+     authenticated with `RIPPLE_PROXY_TOKEN`.
 
-`RIPPLE_ALLOWED_ORIGINS` must match the Pages domain exactly. Set secrets in
-provider dashboards only; `VITE_API_URL` is public by design.
+`RIPPLE_ALLOWED_ORIGINS` must match the Pages domain exactly; preview URLs need
+their own exact value. Set secrets in provider dashboards only; `API_ORIGIN` is
+public by design, but `API_ORIGIN` must be a canonical HTTPS host with no path,
+and `RIPPLE_PROXY_TOKEN` must be the same secret on both services.
 
 CLI deploy:
 ```bash
 npm --prefix frontend run build
-npx wrangler pages deploy frontend/dist --project-name goripple
+npx wrangler pages deploy frontend/dist --project-name goripple --functions functions
 ```
 
-`frontend/public/_headers` applies static security headers and CSP on Pages.
-Narrow `connect-src` to your API origin before launch if it is known.
+`frontend/public/_headers` applies static security headers and CSP to static
+assets; API responses receive security headers from the backend and are
+forwarded by the Pages Function. `connect-src` is limited to the Pages origin
+because `/api/*` is proxied by the checked-in Pages Function.
 The fictional test profile is available when `RIPPLE_ENV=development` or when
 `RIPPLE_ALLOW_TEST_PROFILE=1` is set, including in production. Leave the flag
 unset in production unless a public demo login is intentional.

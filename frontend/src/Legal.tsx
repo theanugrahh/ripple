@@ -21,7 +21,7 @@ const COPY = {
     title: "Data Collection Notice",
     body: [
       "Collected: email, name, company, a salted password hash, a hashed session record with an expiry, the timestamp when the three notices were accepted, and saved simulation runs and results.",
-      "We do not collect payment data, biometrics, precise location, advertising identifiers, or third-party tracking. The API keeps your IP in in-memory rate-limit counters, not linked to your profile and cleared on process restart. The only cookie is an HTTP-only session cookie; in the hosted cross-site setup it is Secure with SameSite=None and expires after 14 days.",
+      "We do not collect payment data, biometrics, precise location, advertising identifiers, or third-party tracking. The API keeps your IP in in-memory rate-limit counters, not linked to your profile and cleared on process restart. The only cookie is an HTTP-only session cookie; in the hosted setup it is Secure with SameSite=Lax and expires after 14 days.",
       "Purpose: sign-in, profile, simulation history, and CSV export. Data is sent to the service and stored in its hosted database. Account and simulation history are retained until deletion is requested; there is no automatic purge.",
       "The \"Use test profile\" option opens a shared fictional demo profile, not a real person's account. Please do not enter real personal or confidential information there.",
     ],

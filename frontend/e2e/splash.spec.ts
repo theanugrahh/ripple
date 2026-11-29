@@ -68,3 +68,28 @@ test("direct login URL skips the splash", async ({ page }) => {
   await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Welcome to Ripple" })).toHaveCount(0);
 });
+
+test("test profile uses a same-origin cookie session without a bearer token", async ({ page, context }) => {
+  const apiOrigins: string[] = [];
+  const authHeaders: boolean[] = [];
+  await context.route("**/api/auth/test-profile", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    expect(body).not.toContain('"token"');
+    await route.fulfill({ response, body });
+  });
+  await context.route("**/api/network/demo", async (route) => {
+    apiOrigins.push(new URL(route.request().url()).origin);
+    authHeaders.push(Boolean(route.request().headers()["authorization"]));
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await wakeServer(page);
+  await page.getByRole("button", { name: "Use test profile" }).click();
+
+  await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
+  await expect.poll(() => apiOrigins.length).toBeGreaterThan(0);
+  expect(new Set(apiOrigins)).toEqual(new Set([new URL(page.url()).origin]));
+  expect(authHeaders.some(Boolean)).toBe(false);
+});

@@ -74,6 +74,11 @@ _DEMO = synthetic_demo_network()
 
 
 def _rate_key(request: Request) -> str:
+    proxy_token = os.environ.get("RIPPLE_PROXY_TOKEN")
+    presented = request.headers.get("x-ripple-proxy-token", "")
+    visitor_ip = request.headers.get("x-ripple-visitor-ip", "").strip()
+    if proxy_token and proxy_token.isascii() and visitor_ip and presented.isascii() and secrets.compare_digest(presented, proxy_token):
+        return f"ip:{visitor_ip}"
     host = request.client.host if request.client else "unknown"
     return f"ip:{host}"
 

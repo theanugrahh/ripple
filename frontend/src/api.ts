@@ -19,9 +19,7 @@ export interface FlowAnalysis {
   demand_fulfilled: Record<string, number>; demand_unmet: Record<string, number>;
 }
 
-const apiOrigin = String(import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
-if (import.meta.env.PROD && !apiOrigin) throw new Error("VITE_API_URL is required for production");
-const API = `${apiOrigin}/api`;
+const API = "/api";
 export interface User { id: string; email: string; name: string; company: string; role: string; created_at: string; }
 
 const request = (path: string, init: RequestInit = {}) =>

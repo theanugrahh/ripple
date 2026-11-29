@@ -5,6 +5,7 @@ const python = process.env.PYTHON || (process.env.CI ? "python" : ".venv/bin/pyt
 export default defineConfig({
   testDir: "./e2e",
   timeout: 30000,
+  workers: 1,
   use: {
     baseURL: "http://localhost:5173",
     channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL || "chrome",

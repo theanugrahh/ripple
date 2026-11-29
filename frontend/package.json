@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:functions": "node --test \"functions.test/*.test.js\""
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",

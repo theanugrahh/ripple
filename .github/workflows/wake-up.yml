@@ -1,0 +1,26 @@
+name: Wake Render
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: wake-render
+  cancel-in-progress: true
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    if: ${{ vars.RENDER_API_URL != '' }}
+    steps:
+      - name: Ping public health endpoint
+        env:
+          RENDER_API_URL: ${{ vars.RENDER_API_URL }}
+        run: |
+          base="${RENDER_API_URL%/}"
+          curl --fail --location --silent --show-error --max-time 20 "$base/api/health" >/dev/null

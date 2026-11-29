@@ -3,6 +3,15 @@
 Interactive, algorithm-driven supply chain digital twin. Simulates disruptions,
 calculates cascading impact, finds critical dependencies, optimises recovery.
 
+## Live demo
+The frontend is deployed on Cloudflare Pages and available at
+[goripple.pages.dev](https://goripple.pages.dev). The API is hosted on Render at
+`https://ripple-api-y4so.onrender.com`.
+
+The free API host sleeps after inactivity. On a cold start, click **Wake up the
+server** on the welcome screen; the app then opens the login view or your app
+session.
+
 ## Stack
 - Backend: Python + FastAPI + Pydantic + SQLAlchemy (SQLite locally, Postgres in production)
 - Frontend: React + TypeScript + Vite + Tailwind CSS + React Flow + Recharts
@@ -19,18 +28,35 @@ tests/      pytest (TDD)
 frontend/   React + TS app
 ```
 
-## Run backend
+## Local setup
+Requirements: Python 3.12, Node.js 20+, npm, and `uv` (or standard `venv`).
+
 ```bash
-uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m pytest -q                       # tests
-RIPPLE_ENV=development .venv/bin/uvicorn app.main:app --reload --port 8000 # API on :8000; enables the fictional test profile
+git clone https://github.com/theanugrahh/ripple.git
+cd ripple
 ```
 
-## Run frontend
+Backend:
+
 ```bash
-cd frontend && npm install && npm run dev   # :5173, proxies /api -> :8000
-npm run build                                # typecheck + production build
+uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python -m pytest -q
+RIPPLE_ENV=development .venv/bin/uvicorn app.main:app --reload --port 8000
 ```
+
+Without `uv`, use `python3.12 -m venv .venv` and `.venv/bin/pip install -r requirements.txt` instead. `RIPPLE_ENV=development` enables the fictional test profile.
+
+Frontend, in a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api` to `http://localhost:8000`.
+Use **Use test profile** on the login screen. For a production build, run
+`npm run build`.
 
 ## API (FastAPI)
 - `GET  /api/health` — unauthenticated health check for uptime monitoring
@@ -56,8 +82,8 @@ Simulate Disruption; Find Best Recovery Plan; Normal/Disrupted/Recovered chart;
 recovered routes green / disrupted red; export CSV.
 
 ## Deploy (recommended free stack)
-- Frontend: Cloudflare Pages (100 projects/account, 500 builds/mo).
-- API: Render Free Web Service (sleeps after 15 min idle, ~1 min wake).
+- Frontend: Cloudflare Pages, live at [goripple.pages.dev](https://goripple.pages.dev).
+- API: Render Free Web Service at `https://ripple-api-y4so.onrender.com` (sleeps after 15 min idle, ~1 min wake).
 - DB: Neon Free Postgres (100 projects, 1 GB/project, 100 CU-hours/project/mo).
 
 Hosting and automation providers process only the data needed to run, test, and
@@ -78,9 +104,10 @@ keep-alive check carries no user data.
      ```bash
      RIPPLE_ENV=production
      RIPPLE_DB='postgresql+psycopg://user:password@host:5432/ripple?sslmode=require'
-     RIPPLE_ALLOWED_ORIGINS='https://your-app.pages.dev'
+     RIPPLE_ALLOWED_ORIGINS='https://goripple.pages.dev'
      RIPPLE_COOKIE_SAMESITE=none
      RIPPLE_SECURE_COOKIE=1
+     RIPPLE_ALLOW_TEST_PROFILE=1
      ```
 
 Auth uses one HTTP-only session cookie (Secure and SameSite=None in the hosted
@@ -91,7 +118,7 @@ self-service delete endpoint.
 3. Create a Cloudflare Pages project:
    - Build command: `npm --prefix frontend run build`
    - Output directory: `frontend/dist`
-   - Build environment variable: `VITE_API_URL=https://your-api.onrender.com`
+   - Build environment variable: `VITE_API_URL=https://ripple-api-y4so.onrender.com`
 
 `RIPPLE_ALLOWED_ORIGINS` must match the Pages domain exactly. Set secrets in
 provider dashboards only; `VITE_API_URL` is public by design.
@@ -99,7 +126,7 @@ provider dashboards only; `VITE_API_URL` is public by design.
 CLI deploy:
 ```bash
 npm --prefix frontend run build
-npx wrangler pages deploy frontend/dist --project-name ripple-frontend
+npx wrangler pages deploy frontend/dist --project-name goripple
 ```
 
 `frontend/public/_headers` applies static security headers and CSP on Pages.
@@ -109,21 +136,24 @@ The fictional test profile is available when `RIPPLE_ENV=development` or when
 unset in production unless a public demo login is intentional.
 
 ### Keep Render awake
-Render Free sleeps after 15 minutes idle. The app shows a warning that the first
-request can take about 1 minute to wake the server.
+Render Free sleeps after 15 minutes idle. The app opens with a welcome/wake
+splash; clicking "Wake up the server" pings the API and then opens the login view
+or the app. The button reads "Please wait" and the status message reads "Waking
+Ripple servers…" while the request is active.
 
 `.github/workflows/wake-up.yml` pings the unauthenticated `/api/health` endpoint
 every 14 minutes and supports manual "Run workflow". It sends no credentials or
 user data.
 
 1. In GitHub, open repository Settings → Secrets and variables → Actions.
-2. Add repository variable `RENDER_API_URL`, for example
-   `https://your-api.onrender.com`.
+2. Add repository variable `RENDER_API_URL`, currently
+   `https://ripple-api-y4so.onrender.com`.
 3. No secret is required; the health endpoint returns only `{"status":"ok"}`.
 
 This workflow is best for public repositories. Private repositories may consume
 GitHub Actions minutes; use a free external HTTP monitor every 5 minutes instead
-if minutes matter. Scheduled GitHub jobs can be delayed, so keep the UI warning.
+if minutes matter. Scheduled GitHub jobs can be delayed, so the wake button also
+handles a cold start directly.
 
 ## CI
 `.github/workflows/ci.yml` runs backend tests, frontend lint/build, and Playwright

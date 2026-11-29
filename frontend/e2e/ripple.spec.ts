@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { wakeServer } from "./helpers.js";
 
 test("no disappearing elements + full flow", async ({ page }) => {
   const errors: string[] = [];
@@ -6,6 +7,7 @@ test("no disappearing elements + full flow", async ({ page }) => {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Test User" })).toBeVisible();
@@ -47,6 +49,7 @@ test("no disappearing elements + full flow", async ({ page }) => {
 test("mobile layout stays usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 
@@ -58,6 +61,7 @@ test("mobile layout stays usable", async ({ page }) => {
 
 test("shows progress while a simulation is running", async ({ page }) => {
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 
@@ -75,6 +79,7 @@ test("shows progress while a simulation is running", async ({ page }) => {
 
 test("changing disruption type selects a valid target", async ({ page }) => {
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 
@@ -87,6 +92,7 @@ test("changing disruption type selects a valid target", async ({ page }) => {
 
 test("failed logout keeps the session", async ({ page }) => {
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 
@@ -100,6 +106,7 @@ test("failed logout keeps the session", async ({ page }) => {
 
 test("successful logout clears user-scoped state", async ({ page }) => {
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 
@@ -119,6 +126,7 @@ test("successful logout clears user-scoped state", async ({ page }) => {
 
 test("stress test completes after Insights mounts", async ({ page }) => {
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
   await page.getByRole("button", { name: "Insights", exact: true }).click();
@@ -144,6 +152,7 @@ test("in-flight simulation cannot leak into the next session", async ({ page }) 
   });
 
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
   await page.getByRole("button", { name: "Simulate", exact: true }).click();
@@ -163,6 +172,7 @@ test("in-flight simulation cannot leak into the next session", async ({ page }) 
 
 test("sections expose one main heading", async ({ page }) => {
   await page.goto("/");
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 
@@ -192,21 +202,16 @@ test("app still loads on a slow connection", async ({ page, context }) => {
   });
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
 });
 
-test("shows free-tier cold start warning", async ({ page }) => {
-  await page.route("**/api/auth/me", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 4000));
-    await route.continue();
-  });
-
+test("does not show free-tier cold start warning", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("app-progress")).toBeVisible();
-  await expect(page.getByTestId("cold-start-warning")).toBeVisible({ timeout: 3000 });
-  await expect(page.getByTestId("app-progress")).toBeHidden();
+  await expect(page.getByTestId("cold-start-warning")).toHaveCount(0);
+  await wakeServer(page);
   await page.getByRole("button", { name: "Use test profile" }).click();
   await expect(page.getByRole("heading", { name: /One disruption/ })).toBeVisible();
-  await expect(page.getByTestId("cold-start-warning")).toBeVisible();
+  await expect(page.getByTestId("cold-start-warning")).toHaveCount(0);
 });

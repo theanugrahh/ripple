@@ -10,7 +10,3 @@ export function Card({ title, children, level = "h2" }: { title: string; childre
   const Heading = level;
   return <motion.section variants={item} className="card"><Heading>{title}</Heading>{children}</motion.section>;
 }
-
-export function ColdStartWarning() {
-  return <p className="notice" data-testid="cold-start-warning">Free hosting may sleep. The first request can take about 1 minute to wake the server.</p>;
-}

@@ -31,9 +31,10 @@ const postJson = (path: string, body?: unknown) =>
   request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
 
 export const auth = {
-  me: async (): Promise<User | null> => {
-    const r = await request("/auth/me");
-    return r.ok ? (r.json() as Promise<User>) : null;
+  me: async (signal?: AbortSignal): Promise<User | null> => {
+    const r = await request("/auth/me", { signal });
+    if (r.status === 401) return null;
+    return j<User>(r);
   },
   register: (b: { email: string; password: string; name: string; company: string; accept_terms: boolean; accept_privacy: boolean; accept_data: boolean }) => postJson("/auth/register", b).then(j<User>),
   login: (b: { email: string; password: string }) => postJson("/auth/login", b).then(j<User>),
@@ -52,6 +53,7 @@ async function j<T>(r: Response): Promise<T> {
 }
 
 export const api = {
+  health: (signal?: AbortSignal) => request("/health", { signal }).then(j<{ status: string }>),
   demo: () => getJson<Network>("/network/demo"),
   metrics: () => getJson<FlowAnalysis>("/network/metrics"),
   runSim: (disruption: { type: DisruptionType; target_id: string; severity: number }) =>

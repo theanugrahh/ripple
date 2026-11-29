@@ -3,10 +3,11 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/
 import { api, auth, type CriticalItem, type DisruptionType, type Network, type RecoveryPlan, type RecoverAll, type RNode, type SimulationRun, type User } from "./api";
 import { Auth } from "./Auth";
 import { Profile } from "./Profile";
+import { Splash } from "./Splash";
 import Overview from "./sections/OverviewSection";
 import { toFlow } from "./networkFlow";
 import { motionTokens, springs } from "./motion-tokens";
-import { ColdStartWarning } from "./ui";
+import { entryViewForLocation, showApp, showLogin, type EntryView } from "./entry";
 
 const Network = lazy(() => import("./sections/NetworkSection"));
 const Simulate = lazy(() => import("./sections/SimulateSection"));
@@ -43,14 +44,9 @@ export default function App() {
   const [err, setErr] = useState("");
   const [progress, setProgress] = useState("");
   const [me, setMe] = useState<User | null>(null);
-  const [checking, setChecking] = useState(true);
+  const [entry, setEntry] = useState<EntryView>(() => entryViewForLocation(window.location.pathname));
   const pending = useRef(0);
   const session = useRef(0);
-  useEffect(() => {
-    let active = true;
-    auth.me().then(u => { if (active) setMe(u); }).catch((e: unknown) => { if (active) setErr(String(e)); }).finally(() => { if (active) setChecking(false); });
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     if (!me) return;
@@ -104,6 +100,25 @@ export default function App() {
     setSelected(null);
     setErr("");
     setProgress("");
+    setEntry("login");
+    showLogin();
+  }, []);
+  const onWoken = useCallback((user: User | null) => {
+    setErr("");
+    setMe(user);
+    if (user) {
+      setEntry("app");
+      showApp();
+    } else {
+      setEntry("login");
+      showLogin();
+    }
+  }, []);
+  const onAuthenticated = useCallback((user: User) => {
+    setErr("");
+    setMe(user);
+    setEntry("app");
+    showApp();
   }, []);
 
   const affected = useMemo(() => {
@@ -140,8 +155,8 @@ export default function App() {
     if (isCurrent()) { setRecoveryAll(result); goToSection("Recovery"); }
   }), [disruption, goToSection, runTask]);
 
-  if (checking) return <MotionConfig reducedMotion="user"><motion.div className="app" style={{ display: "flex", flexDirection: "column", height: "100%" }}><ColdStartWarning /><div style={{ flex: 1, display: "grid", placeItems: "center" }}><span data-testid="app-progress" role="status" className="muted">Loading…</span></div></motion.div></MotionConfig>;
-  if (!me) return <MotionConfig reducedMotion="user"><><ColdStartWarning /><Auth onDone={(u) => { setErr(""); setMe(u); }} />{err && <div className="error-banner" role="alert">{err}</div>}</></MotionConfig>;
+  if (entry === "splash") return <MotionConfig reducedMotion="user"><Splash onWoken={onWoken} /></MotionConfig>;
+  if (entry === "login" || !me) return <MotionConfig reducedMotion="user"><><Auth onDone={onAuthenticated} />{err && <div className="error-banner" role="alert">{err}</div>}</></MotionConfig>;
   const onLogout = async () => {
     try { await auth.logout(); resetSessionState(); }
     catch (e) { setErr(String(e)); }
@@ -157,8 +172,6 @@ export default function App() {
         </nav>
         <button className="btn btn-ghost" onClick={() => goToSection("Profile")} aria-current={section === "Profile" ? "page" : undefined} style={{ marginLeft: "var(--s2)" }}>{me.name || me.email}</button>
       </header>
-
-      <ColdStartWarning />
 
       <AnimatePresence>
         {progress && <motion.div key="progress" data-testid="app-progress" role="status" aria-live="polite" className="progress" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>

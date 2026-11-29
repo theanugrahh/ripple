@@ -128,3 +128,6 @@ if minutes matter. Scheduled GitHub jobs can be delayed, so keep the UI warning.
 ## CI
 `.github/workflows/ci.yml` runs backend tests, frontend lint/build, and Playwright
 E2E tests on push and pull requests.
+
+## License
+MIT — see [LICENSE](LICENSE).

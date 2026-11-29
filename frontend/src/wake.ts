@@ -1,6 +1,34 @@
-export const WAKE_TIMEOUT_MS = 90_000;
+export const WAKE_TIMEOUT_MS = 75_000;
+export const WAKE_POLL_MS = 3_000;
+export const WAKE_COUNTDOWN_SECONDS = WAKE_TIMEOUT_MS / 1000;
+export const WAKE_COUNTDOWN_TICK_MS = 1_000;
 
 export type WakeErrorKind = "timeout" | "offline" | "server";
+
+export function formatWakeCountdown(seconds: number): string {
+  if (!Number.isFinite(seconds)) return "0:00";
+  const safeSeconds = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(safeSeconds / 60)}:${String(safeSeconds % 60).padStart(2, "0")}`;
+}
+
+export function waitForNextWakeAttempt(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    let timeoutId = 0;
+    const onAbort = () => {
+      window.clearTimeout(timeoutId);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    timeoutId = window.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 export function classifyWakeError(error: unknown): WakeErrorKind {
   const message = error instanceof Error ? error.message : String(error);

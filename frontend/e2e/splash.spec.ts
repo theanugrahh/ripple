@@ -11,7 +11,7 @@ test("welcome splash is the first screen", async ({ page }) => {
   await expect(page.getByRole("button", { name: /use test profile/i })).toHaveCount(0);
 });
 
-test("wake button shows a busy state while the server responds", async ({ page }) => {
+test("wake button shows a busy state and a 75 second safety timer", async ({ page }) => {
   await page.route("**/api/health", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     await route.continue();
@@ -22,11 +22,56 @@ test("wake button shows a busy state while the server responds", async ({ page }
 
   await expect(page.getByRole("button", { name: /please wait/i })).toBeDisabled();
   await expect(page.getByTestId("wake-spinner")).toBeVisible();
+  await expect(page.getByTestId("wake-countdown")).toHaveText("1:15");
   await expect(page.getByRole("status")).toContainText(/waking ripple/i);
   await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
 });
 
-test("failed wake can be retried", async ({ page }) => {
+test("waiting screen has a pulse game that can be played while the server wakes", async ({ page }) => {
+  let releaseHealth: (() => void) | undefined;
+  await page.route("**/api/health", async (route) => {
+    await new Promise<void>((resolve) => {
+      releaseHealth = resolve;
+    });
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /wake up the server/i }).click();
+
+  const pulse = page.getByRole("button", { name: /pulse the ripple/i });
+  await expect(pulse).toBeVisible();
+  await expect(page.getByTestId("pulse-count")).toHaveText("0");
+  await pulse.click();
+  await pulse.click();
+  await expect(page.getByTestId("pulse-count")).toHaveText("2");
+
+  releaseHealth?.();
+  await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
+});
+
+test("safety timer counts down while the server is still waking", async ({ page }) => {
+  let releaseHealth: (() => void) | undefined;
+  await page.clock.install();
+  await page.route("**/api/health", async (route) => {
+    await new Promise<void>((resolve) => {
+      releaseHealth = resolve;
+    });
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /wake up the server/i }).click();
+
+  await expect(page.getByTestId("wake-countdown")).toHaveText("1:15");
+  await page.clock.runFor(2_000);
+  await expect(page.getByTestId("wake-countdown")).toHaveText("1:13");
+
+  releaseHealth?.();
+  await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
+});
+
+test("cold-start 503s are retried until the server comes up", async ({ page }) => {
   let attempts = 0;
   await page.route("**/api/health", async (route) => {
     attempts += 1;
@@ -40,12 +85,33 @@ test("failed wake can be retried", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /wake up the server/i }).click();
 
+  await expect(page.getByTestId("wake-countdown")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
+  expect(attempts).toBeGreaterThanOrEqual(2);
+});
+
+test("permanent wake failure times out and can be retried", async ({ page }) => {
+  let fail = true;
+  await page.clock.install();
+  await page.route("**/api/health", async (route) => {
+    if (fail) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"offline"}' });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /wake up the server/i }).click();
+  await page.clock.runFor(75_000);
+
   await expect(page.getByRole("alert")).toContainText(/could not wake/i);
   await expect(page.getByRole("button", { name: /try again/i })).toBeEnabled();
 
+  fail = false;
   await page.getByRole("button", { name: /try again/i }).click();
   await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
-  expect(attempts).toBeGreaterThanOrEqual(2);
 });
 
 test("waking returns an existing session to the app", async ({ page }) => {

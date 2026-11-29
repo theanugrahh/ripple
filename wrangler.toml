@@ -1,3 +1,6 @@
 name = "ripple-frontend"
 compatibility_date = "2026-11-28"
 pages_build_output_dir = "frontend/dist"
+
+[vars]
+VITE_API_URL = "https://ripple-api-y4so.onrender.com"

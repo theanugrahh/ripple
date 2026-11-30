@@ -5,17 +5,17 @@ permissions:
 
 on:
   schedule:
-    - cron: "*/14 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 concurrency:
   group: wake-render
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   wake:
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 3
     steps:
       - name: Verify wake URL is configured
         env:
@@ -32,4 +32,4 @@ jobs:
         run: |
           set -eu
           base="${RENDER_API_URL%/}"
-          curl --fail --location --silent --show-error --max-time 20 "$base/api/health" >/dev/null
+          curl --fail --location --silent --show-error --max-time 120 "$base/api/health" >/dev/null

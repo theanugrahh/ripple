@@ -2,59 +2,59 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { api, auth, type User } from "./api";
 import {
-  WAKE_COUNTDOWN_SECONDS,
-  WAKE_COUNTDOWN_TICK_MS,
   WAKE_POLL_MS,
-  WAKE_TIMEOUT_MS,
-  formatWakeCountdown,
+  WAKE_STATUS_AFTER_MS,
+  formatWakeElapsed,
   isRetryableWakeError,
+  runWakeAttempt,
   waitForNextWakeAttempt,
   wakeErrorMessage,
 } from "./wake";
 
 type WakeState = "idle" | "waking" | "error";
 
-async function waitForServer(
-  controller: AbortController,
-  onHealthFailure: (error: unknown) => void,
-): Promise<User | null> {
+async function waitForServer(controller: AbortController): Promise<User | null> {
   while (!controller.signal.aborted) {
     try {
-      await api.health(controller.signal);
+      await runWakeAttempt((signal) => api.health(signal), controller.signal);
     } catch (error) {
       if (controller.signal.aborted) throw error;
-      onHealthFailure(error);
       await waitForNextWakeAttempt(WAKE_POLL_MS, controller.signal);
       continue;
     }
     try {
-      return await auth.me(controller.signal);
+      return await runWakeAttempt((signal) => auth.me(signal), controller.signal);
     } catch (error) {
-      if (controller.signal.aborted || !isRetryableWakeError(error)) throw error;
-      onHealthFailure(error);
+      const isAttemptTimeout = error instanceof DOMException && error.name === "AbortError";
+      if (controller.signal.aborted || (!isRetryableWakeError(error) && !isAttemptTimeout)) throw error;
       await waitForNextWakeAttempt(WAKE_POLL_MS, controller.signal);
     }
   }
-  throw new Error("Wake request timed out");
+  throw new DOMException("Aborted", "AbortError");
 }
 
 export function Splash({ onWoken }: { onWoken: (user: User | null) => void }) {
   const [state, setState] = useState<WakeState>("idle");
   const [error, setError] = useState("");
-  const [remainingSeconds, setRemainingSeconds] = useState(WAKE_COUNTDOWN_SECONDS);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [pulses, setPulses] = useState(0);
   const controllerRef = useRef<AbortController | null>(null);
-  const timeoutRef = useRef<number | undefined>(undefined);
-  const countdownRef = useRef<number | undefined>(undefined);
+  const intervalRef = useRef<number | undefined>(undefined);
+  const startedAtRef = useRef(0);
   const activeRef = useRef(false);
-  const lastErrorRef = useRef<unknown>(null);
+
+  function clearWaitingInterval() {
+    if (intervalRef.current !== undefined) {
+      window.clearInterval(intervalRef.current);
+      intervalRef.current = undefined;
+    }
+  }
 
   useEffect(() => {
     return () => {
       activeRef.current = false;
       controllerRef.current?.abort();
-      if (timeoutRef.current !== undefined) window.clearTimeout(timeoutRef.current);
-      if (countdownRef.current !== undefined) window.clearInterval(countdownRef.current);
+      clearWaitingInterval();
     };
   }, []);
 
@@ -63,43 +63,51 @@ export function Splash({ onWoken }: { onWoken: (user: User | null) => void }) {
     activeRef.current = true;
     setState("waking");
     setError("");
-    setRemainingSeconds(WAKE_COUNTDOWN_SECONDS);
+    setElapsedSeconds(0);
     setPulses(0);
-    lastErrorRef.current = null;
+    startedAtRef.current = Date.now();
     const controller = new AbortController();
-    const startedAt = Date.now();
     controllerRef.current = controller;
-    timeoutRef.current = window.setTimeout(() => controller.abort(), WAKE_TIMEOUT_MS);
-    countdownRef.current = window.setInterval(() => {
-      const remaining = WAKE_TIMEOUT_MS - (Date.now() - startedAt);
-      setRemainingSeconds(Math.max(0, Math.ceil(remaining / 1000)));
-    }, WAKE_COUNTDOWN_TICK_MS);
+    intervalRef.current = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1_000));
+    }, 1_000);
     try {
-      const user = await waitForServer(controller, (failure) => {
-        lastErrorRef.current = failure;
-      });
+      const user = await waitForServer(controller);
       onWoken(user);
     } catch (e) {
-      if (!activeRef.current) return;
-      const failure = controller.signal.aborted && lastErrorRef.current !== null ? lastErrorRef.current : e;
-      setError(wakeErrorMessage(failure));
+      if (!activeRef.current || controller.signal.aborted) return;
+      setError(wakeErrorMessage(e));
       setState("error");
-      setRemainingSeconds(0);
     } finally {
-      activeRef.current = false;
-      controllerRef.current = null;
-      if (timeoutRef.current !== undefined) {
-        window.clearTimeout(timeoutRef.current);
-        timeoutRef.current = undefined;
-      }
-      if (countdownRef.current !== undefined) {
-        window.clearInterval(countdownRef.current);
-        countdownRef.current = undefined;
+      if (controllerRef.current === controller) {
+        activeRef.current = false;
+        controllerRef.current = null;
+        clearWaitingInterval();
       }
     }
   }
 
-  const label = state === "waking" ? "Please wait" : state === "error" ? "Try again" : "Wake up the server";
+  function stop() {
+    activeRef.current = false;
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    clearWaitingInterval();
+    setState("idle");
+    setError("");
+    setElapsedSeconds(0);
+    startedAtRef.current = 0;
+  }
+
+  const waiting = state === "waking";
+  const stillWaking = waiting && elapsedSeconds >= WAKE_STATUS_AFTER_MS / 1_000;
+  const label = waiting ? "Please wait" : state === "error" ? "Try again" : "Wake up the server";
+  const status = waiting
+    ? stillWaking
+      ? "Still waking — checking again automatically."
+      : "Waking Ripple servers…"
+    : state === "error"
+      ? "Wake failed. Try again."
+      : "One tap prepares your session.";
 
   return (
     <motion.div className="splash" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -118,24 +126,24 @@ export function Splash({ onWoken }: { onWoken: (user: User | null) => void }) {
             type="button"
             className="splash-wake"
             onClick={wake}
-            disabled={state === "waking"}
-            aria-busy={state === "waking"}
+            disabled={waiting}
+            aria-busy={waiting}
           >
-            {state === "waking" && <span data-testid="wake-spinner" className="spinner" aria-hidden="true" />}
+            {waiting && <span data-testid="wake-spinner" className="spinner" aria-hidden="true" />}
             {label}
           </button>
         </div>
-        {state === "waking" && (
+        {waiting && (
           <div className="splash-wait">
-            <p id="wake-countdown-label" className="splash-countdown-label">Estimated server wake time</p>
+            <p id="wake-elapsed-label" className="splash-elapsed-label">Time waiting</p>
             <p
-              data-testid="wake-countdown"
+              data-testid="wake-elapsed"
               role="timer"
-              aria-labelledby="wake-countdown-label"
+              aria-labelledby="wake-elapsed-label"
               aria-live="off"
-              className="splash-countdown mono tabular-nums"
+              className="splash-elapsed mono tabular-nums"
             >
-              {formatWakeCountdown(remainingSeconds)}
+              {formatWakeElapsed(elapsedSeconds)}
             </p>
             <div className="splash-game">
               <p className="splash-game-copy">Tap to keep the chain moving.</p>
@@ -152,10 +160,13 @@ export function Splash({ onWoken }: { onWoken: (user: User | null) => void }) {
                 Ripple pulses: <span data-testid="pulse-count">{pulses}</span>
               </p>
             </div>
+            <button type="button" className="splash-stop" onClick={stop}>
+              Stop trying
+            </button>
           </div>
         )}
         <div role="status" aria-live="polite" className="splash-status">
-          {state === "waking" ? "Waking Ripple servers…" : state === "error" ? "Wake failed. Try again." : "One tap prepares your session."}
+          {status}
         </div>
         {state === "error" && <p role="alert" className="splash-error">{error}</p>}
       </motion.section>

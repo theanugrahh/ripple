@@ -153,8 +153,10 @@ button { cursor: pointer; border: none; background: none; }
 .splash-status { min-height: 20px; margin-top: var(--s4); color: var(--text-subtle); font-size: 12px; }
 .splash-error { margin-top: var(--s2); color: var(--danger); font-size: 13px; }
 .splash-wait { margin-top: var(--s5); display: grid; justify-items: center; gap: var(--s2); }
-.splash-countdown-label { color: var(--text-subtle); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
-.splash-countdown { color: #fff; font-size: clamp(2.4rem, 8vw, 4rem); font-weight: 700; line-height: 1; letter-spacing: -0.04em; }
+.splash-elapsed-label { color: var(--text-subtle); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+.splash-elapsed { color: #fff; font-size: clamp(2.4rem, 8vw, 4rem); font-weight: 700; line-height: 1; letter-spacing: -0.04em; }
+.splash-stop { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text-muted); background: transparent; font-size: 12px; }
+.splash-stop:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
 .splash-game {
   width: min(360px, 100%);
   margin-top: var(--s2);

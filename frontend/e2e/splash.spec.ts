@@ -91,6 +91,55 @@ test("cold-start 503s are retried until the server comes up", async ({ page }) =
   expect(attempts).toBeGreaterThanOrEqual(2);
 });
 
+test("cold-start proxy 502s show a wake-specific timeout message", async ({ page }) => {
+  await page.clock.install();
+  await page.route("**/api/health", async (route) => {
+    await route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /wake up the server/i }).click();
+  await page.clock.runFor(75_000);
+
+  await expect(page.getByRole("alert")).toContainText(/still starting/i);
+  await expect(page.getByRole("button", { name: /try again/i })).toBeEnabled();
+});
+
+test("a 502 from the session check is retried instead of failing the wake", async ({ page }) => {
+  let sessionAttempts = 0;
+  await page.clock.install();
+  await page.route("**/api/auth/me", async (route) => {
+    sessionAttempts += 1;
+    if (sessionAttempts === 1) {
+      await route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /wake up the server/i }).click();
+  await page.clock.runFor(3_000);
+
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /use test profile/i })).toBeVisible();
+  expect(sessionAttempts).toBeGreaterThanOrEqual(2);
+});
+
+test("a 403 from the session check fails immediately without retrying", async ({ page }) => {
+  let sessionAttempts = 0;
+  await page.route("**/api/auth/me", async (route) => {
+    sessionAttempts += 1;
+    await route.fulfill({ status: 403, contentType: "application/json", body: '{"detail":"forbidden"}' });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /wake up the server/i }).click();
+
+  await expect(page.getByRole("alert")).toContainText(/could not wake/i);
+  expect(sessionAttempts).toBe(1);
+});
+
 test("permanent wake failure times out and can be retried", async ({ page }) => {
   let fail = true;
   await page.clock.install();

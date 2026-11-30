@@ -16,11 +16,20 @@ jobs:
   wake:
     runs-on: ubuntu-latest
     timeout-minutes: 1
-    if: ${{ vars.RENDER_API_URL != '' }}
     steps:
+      - name: Verify wake URL is configured
+        env:
+          RENDER_API_URL: ${{ vars.RENDER_API_URL }}
+        run: |
+          set -eu
+          if [ -z "${RENDER_API_URL:-}" ]; then
+            echo "RENDER_API_URL repository variable is missing. Set it to https://ripple-api-y4so.onrender.com." >&2
+            exit 1
+          fi
       - name: Ping public health endpoint
         env:
           RENDER_API_URL: ${{ vars.RENDER_API_URL }}
         run: |
+          set -eu
           base="${RENDER_API_URL%/}"
           curl --fail --location --silent --show-error --max-time 20 "$base/api/health" >/dev/null

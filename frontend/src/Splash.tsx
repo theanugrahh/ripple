@@ -7,6 +7,7 @@ import {
   WAKE_POLL_MS,
   WAKE_TIMEOUT_MS,
   formatWakeCountdown,
+  isRetryableWakeError,
   waitForNextWakeAttempt,
   wakeErrorMessage,
 } from "./wake";
@@ -26,7 +27,13 @@ async function waitForServer(
       await waitForNextWakeAttempt(WAKE_POLL_MS, controller.signal);
       continue;
     }
-    return await auth.me(controller.signal);
+    try {
+      return await auth.me(controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted || !isRetryableWakeError(error)) throw error;
+      onHealthFailure(error);
+      await waitForNextWakeAttempt(WAKE_POLL_MS, controller.signal);
+    }
   }
   throw new Error("Wake request timed out");
 }
